@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>D-Compress — try it in your browser</title>
+<meta name="description" content="Drop any file and watch adaptive compression analysis run live in your browser.">
+<style>
+  :root{
+    --bg: #0a0d12;
+    --surface: #12171f;
+    --surface-2: #1a212b;
+    --border: #242e3a;
+    --text: #e8edf2;
+    --text-dim: #7c8896;
+    --text-dimmer: #4d5866;
+    --accent: #6e7bff;
+    --accent-soft: rgba(110,123,255,0.14);
+    --good: #3ed598;
+    --good-soft: rgba(62,213,152,0.14);
+    --warn: #ffb454;
+
+    --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(110,123,255,0.08), transparent 45%),
+      radial-gradient(circle at 85% 15%, rgba(62,213,152,0.05), transparent 40%);
+  }
+
+  a { color: inherit; }
+
+  ::selection { background: var(--accent-soft); }
+
+  .wrap {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* ---------- header ---------- */
+  header.top {
+    padding: 28px 0 0;
+  }
+  .top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+  }
+  .brand .dot { color: var(--good); }
+  .gh-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--text-dim);
+    text-decoration: none;
+    border: 1px solid var(--border);
+    padding: 7px 12px;
+    border-radius: 6px;
+    transition: border-color .15s ease, color .15s ease;
+  }
+  .gh-link:hover { border-color: var(--accent); color: var(--text); }
+  .gh-link svg { width: 14px; height: 14px; }
+
+  /* ---------- hero ---------- */
+  .hero {
+    padding: 56px 0 8px;
+    text-align: center;
+  }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 14px;
+  }
+  h1 {
+    font-family: var(--mono);
+    font-size: clamp(28px, 5vw, 42px);
+    line-height: 1.15;
+    font-weight: 700;
+    margin: 0 0 14px;
+    letter-spacing: -0.01em;
+  }
+  h1 span { color: var(--text-dim); font-weight: 500; }
+  .sub {
+    color: var(--text-dim);
+    font-size: 15.5px;
+    line-height: 1.6;
+    max-width: 480px;
+    margin: 0 auto 40px;
+  }
+
+  /* ---------- drop zone ---------- */
+  .stage {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .dropzone {
+    position: relative;
+    padding: 40px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    cursor: pointer;
+    border: 1.5px dashed var(--border);
+    margin: 14px;
+    border-radius: 10px;
+    transition: border-color .18s ease, background .18s ease;
+    text-align: center;
+  }
+  .dropzone.drag {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .dropzone.has-file {
+    border-style: solid;
+    border-color: var(--border);
+  }
+
+  #grid-canvas {
+    width: 100%;
+    max-width: 420px;
+    height: 120px;
+    display: block;
+    image-rendering: pixelated;
+    border-radius: 8px;
+  }
+
+  .drop-copy { font-size: 14.5px; color: var(--text-dim); }
+  .drop-copy b { color: var(--text); font-weight: 600; }
+  .drop-hint { font-family: var(--mono); font-size: 11.5px; color: var(--text-dimmer); }
+
+  input[type=file] { display: none; }
+
+  .filename-row {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .filename-row .clear {
+    color: var(--text-dimmer);
+    cursor: pointer;
+    text-decoration: underline;
+    font-family: var(--sans);
+  }
+  .filename-row .clear:hover { color: var(--warn); }
+
+  /* ---------- stats terminal ---------- */
+  .stats {
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .stat {
+    padding: 16px 14px;
+    border-right: 1px solid var(--border);
+  }
+  .stat:last-child { border-right: none; }
+  .stat .label {
+    color: var(--text-dimmer);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .stat .value {
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .stat.saved .value { color: var(--good); }
+  .stat.pick .value { color: var(--accent); font-size: 13.5px; }
+
+  .stats-detail {
+    padding: 12px 14px 16px;
+    border-top: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 11.5px;
+    display: flex;
+    gap: 22px;
+    flex-wrap: wrap;
+  }
+  .stats-detail span b { color: var(--text); }
+
+  .actions {
+    padding: 16px;
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  button.primary {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: #0a0d12;
+    background: var(--good);
+    border: none;
+    padding: 12px 22px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  button.primary:hover { box-shadow: 0 0 0 4px var(--good-soft); }
+  button.primary:active { transform: scale(0.98); }
+  button.primary:disabled {
+    background: var(--surface-2);
+    color: var(--text-dimmer);
+    cursor: not-allowed;
+  }
+  button.primary:disabled:hover { box-shadow: none; }
+
+  .fallback-note {
+    display: none;
+    padding: 14px 16px;
+    font-size: 12.5px;
+    color: var(--warn);
+    font-family: var(--mono);
+    border-top: 1px solid var(--border);
+    background: rgba(255,180,84,0.06);
+  }
+
+  /* ---------- how it works ---------- */
+  .steps {
+    margin-top: 64px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .step {
+    background: var(--surface);
+    padding: 20px 16px;
+  }
+  .step .n {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .step h3 {
+    font-size: 13.5px;
+    margin: 0 0 6px;
+    font-weight: 600;
+  }
+  .step p {
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.55;
+    margin: 0;
+  }
+
+  footer {
+    margin-top: 56px;
+    padding: 28px 0 48px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--text-dimmer);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  footer a { color: var(--text-dim); text-decoration: none; }
+  footer a:hover { color: var(--accent); }
+
+  @media (max-width: 640px) {
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .stat:nth-child(2) { border-right: none; }
+    .stat:nth-child(1), .stat:nth-child(2) { border-bottom: 1px solid var(--border); }
+    .steps { grid-template-columns: 1fr 1fr; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="top">
+    <div class="top-row">
+      <div class="brand">D-COMPRESS<span class="dot">.</span></div>
+      <a class="gh-link" href="https://github.com/deveshdagur870-bit/D-Compress-Java" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        source
+      </a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <p class="eyebrow">// live demo</p>
+    <h1>Drop a file.<br><span>Watch it get smaller.</span></h1>
+    <p class="sub">The same read-the-bytes-first thinking behind the Java engine, running client-side. Nothing leaves your browser.</p>
+  </section>
+
+  <div class="stage">
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose or drop a file to compress">
+      <canvas id="grid-canvas" width="140" height="40"></canvas>
+      <div class="drop-copy" id="drop-copy"><b>Drop a file here</b>, or click to choose</div>
+      <div class="drop-hint" id="drop-hint">images · docx · pdf · anything — analyzed then gzip-packed</div>
+      <input type="file" id="file-input">
+    </div>
+
+    <div class="stats" id="stats" style="display:none;">
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="label">Original</div>
+          <div class="value" id="stat-original">—</div>
+        </div>
+        <div class="stat">
+          <div class="label">Compressed</div>
+          <div class="value" id="stat-compressed">—</div>
+        </div>
+        <div class="stat saved">
+          <div class="label">Saved</div>
+          <div class="value" id="stat-saved">—</div>
+        </div>
+        <div class="stat pick">
+          <div class="label">Adaptive pick</div>
+          <div class="value" id="stat-pick">—</div>
+        </div>
+      </div>
+      <div class="stats-detail">
+        <span>Entropy: <b id="detail-entropy">—</b> bits/byte</span>
+        <span>Avg run length: <b id="detail-runlength">—</b></span>
+        <span>Processed in: <b id="detail-time">—</b></span>
+      </div>
+    </div>
+
+    <div class="actions" id="actions" style="display:none;">
+      <button class="primary" id="download-btn" disabled>Download compressed file</button>
+    </div>
+
+    <div class="fallback-note" id="fallback-note">
+      Your browser doesn't support the Compression Streams API. Try a recent version of Chrome, Edge, or Firefox.
+    </div>
+  </div>
+
+  <div class="steps">
+    <div class="step">
+      <div class="n">01</div>
+      <h3>Inspect</h3>
+      <p>Reads extension, Shannon entropy, and average run length straight off the bytes.</p>
+    </div>
+    <div class="step">
+      <div class="n">02</div>
+      <h3>Select</h3>
+      <p>Picks RLE, LZ77, Huffman, or leaves it stored, based on what the signals say.</p>
+    </div>
+    <div class="step">
+      <div class="n">03</div>
+      <h3>Compress</h3>
+      <p>This browser demo runs native gzip; the Java engine runs its own hand-built codecs.</p>
+    </div>
+    <div class="step">
+      <div class="n">04</div>
+      <h3>Verify</h3>
+      <p>Java version stores a SHA-256 checksum so every extraction can be confirmed intact.</p>
+    </div>
+  </div>
+
+  <footer>
+    <span>D-Compress — Java, no dependencies.</span>
+    <a href="https://github.com/deveshdagur870-bit/D-Compress-Java" target="_blank" rel="noopener">view full source →</a>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('file-input');
+  const dropCopy = document.getElementById('drop-copy');
+  const dropHint = document.getElementById('drop-hint');
+  const statsEl = document.getElementById('stats');
+  const actionsEl = document.getElementById('actions');
+  const downloadBtn = document.getElementById('download-btn');
+  const fallbackNote = document.getElementById('fallback-note');
+  const canvas = document.getElementById('grid-canvas');
+  const ctx = canvas.getContext('2d');
+
+  const statOriginal = document.getElementById('stat-original');
+  const statCompressed = document.getElementById('stat-compressed');
+  const statSaved = document.getElementById('stat-saved');
+  const statPick = document.getElementById('stat-pick');
+  const detailEntropy = document.getElementById('detail-entropy');
+  const detailRunlength = document.getElementById('detail-runlength');
+  const detailTime = document.getElementById('detail-time');
+
+  let compressedBlob = null;
+  let currentFilename = '';
+
+  const supportsCompression = typeof CompressionStream !== 'undefined';
+  if (!supportsCompression) {
+    fallbackNote.style.display = 'block';
+  }
+
+  function formatBytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024*1024) return (n/1024).toFixed(1) + ' KB';
+    return (n/(1024*1024)).toFixed(2) + ' MB';
+  }
+
+  function drawGrid(bytes, highlightRatio) {
+    const w = canvas.width, h = canvas.height;
+    const cell = 4;
+    const cols = Math.floor(w / cell);
+    const rows = Math.floor(h / cell);
+    const total = cols * rows;
+    ctx.clearRect(0,0,w,h);
+    const step = Math.max(1, Math.floor(bytes.length / total));
+    let idx = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const byteVal = bytes[idx] !== undefined ? bytes[idx] : 0;
+        idx += step;
+        const keepFraction = highlightRatio !== undefined ? highlightRatio : 1;
+        const isKept = (r * cols + c) / total < keepFraction;
+        if (isKept) {
+          const hue = 235 - (byteVal / 255) * 80; // indigo -> teal range
+          const light = 45 + (byteVal / 255) * 20;
+          ctx.fillStyle = `hsl(${hue}, 70%, ${light}%)`;
+        } else {
+          ctx.fillStyle = 'rgba(124,136,150,0.12)';
+        }
+        ctx.fillRect(c*cell, r*cell, cell-1, cell-1);
+      }
+    }
+  }
+
+  // idle placeholder animation
+  let idlePhase = 0;
+  const idleBytes = new Uint8Array(700);
+  for (let i=0;i<idleBytes.length;i++) idleBytes[i] = Math.floor(128 + 100*Math.sin(i/9));
+  function idleTick(){
+    if (!compressedBlob) {
+      idlePhase += 0.6;
+      const shifted = idleBytes.map((v,i) => (Math.sin((i+idlePhase)/9)*90+128) & 0xff);
+      drawGrid(shifted, 1);
+      requestAnimationFrame(idleTick);
+    }
+  }
+  requestAnimationFrame(idleTick);
+
+  function shannonEntropy(bytes) {
+    const freq = new Array(256).fill(0);
+    for (let i=0;i<bytes.length;i++) freq[bytes[i]]++;
+    let entropy = 0;
+    const len = bytes.length;
+    for (let i=0;i<256;i++){
+      if (freq[i] === 0) continue;
+      const p = freq[i]/len;
+      entropy -= p * Math.log2(p);
+    }
+    return entropy;
+  }
+
+  function avgRunLength(bytes) {
+    if (bytes.length === 0) return 0;
+    let runs = 1, current = bytes[0];
+    for (let i=1;i<bytes.length;i++){
+      if (bytes[i] !== current) { runs++; current = bytes[i]; }
+    }
+    return bytes.length / runs;
+  }
+
+  function pickAlgorithm(entropy, runLen, ext) {
+    if (entropy > 7.5) return 'STORE (high entropy)';
+    if (runLen > 8) return 'RLE';
+    if (entropy < 6.0) return 'LZ77';
+    return 'HUFFMAN';
+  }
+
+  async function gzipCompress(arrayBuffer) {
+    const cs = new CompressionStream('gzip');
+    const writer = cs.writable.getWriter();
+    writer.write(new Uint8Array(arrayBuffer));
+    writer.close();
+    const compressedChunks = [];
+    const reader = cs.readable.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      compressedChunks.push(value);
+    }
+    const totalLen = compressedChunks.reduce((a,c)=>a+c.length,0);
+    const merged = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const c of compressedChunks) { merged.set(c, offset); offset += c.length; }
+    return merged;
+  }
+
+  async function handleFile(file) {
+    if (!file) return;
+    currentFilename = file.name;
+    dropzone.classList.add('has-file');
+    dropCopy.innerHTML = `<b>${file.name}</b>`;
+    dropHint.textContent = 'analyzing…';
+    statsEl.style.display = 'block';
+    actionsEl.style.display = 'flex';
+    downloadBtn.disabled = true;
+    downloadBtn.textContent = 'Compressing…';
+
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+
+    const sampleSize = Math.min(bytes.length, 2_000_000);
+    const sample = bytes.subarray(0, sampleSize);
+
+    const t0 = performance.now();
+    const entropy = shannonEntropy(sample);
+    const runLen = avgRunLength(sample);
+    const ext = file.name.includes('.') ? file.name.split('.').pop() : '';
+    const pick = pickAlgorithm(entropy, runLen, ext);
+
+    drawGrid(sample, 1);
+
+    let compressedLen = bytes.length;
+    if (supportsCompression) {
+      try {
+        const compressed = await gzipCompress(buf);
+        compressedLen = compressed.length;
+        compressedBlob = new Blob([compressed], { type: 'application/gzip' });
+      } catch (e) {
+        compressedBlob = null;
+      }
+    }
+    const t1 = performance.now();
+
+    const ratio = bytes.length > 0 ? (1 - compressedLen/bytes.length) : 0;
+    const keepFraction = Math.max(0.05, 1 - ratio);
+
+    // animate grid collapsing to reflect compression
+    let frame = 0;
+    const frames = 20;
+    const animate = () => {
+      frame++;
+      const t = frame/frames;
+      drawGrid(sample, 1 - (1-keepFraction)*t);
+      if (frame < frames) requestAnimationFrame(animate);
+    };
+    animate();
+
+    statOriginal.textContent = formatBytes(bytes.length);
+    statCompressed.textContent = formatBytes(compressedLen);
+    statSaved.textContent = (ratio*100).toFixed(1) + '%';
+    statPick.textContent = pick;
+    detailEntropy.textContent = entropy.toFixed(3);
+    detailRunlength.textContent = runLen.toFixed(2);
+    detailTime.textContent = Math.round(t1-t0) + ' ms';
+    dropHint.textContent = 'drop another file to compare';
+
+    if (compressedBlob) {
+      downloadBtn.disabled = false;
+      downloadBtn.textContent = 'Download compressed file (.gz)';
+    } else {
+      downloadBtn.disabled = true;
+      downloadBtn.textContent = 'Compression unavailable in this browser';
+    }
+  }
+
+  downloadBtn.addEventListener('click', () => {
+    if (!compressedBlob) return;
+    const url = URL.createObjectURL(compressedBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = currentFilename + '.gz';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+  });
+  fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+  ['dragenter','dragover'].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('drag');
+    });
+  });
+  ['dragleave','drop'].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('drag');
+    });
+  });
+  dropzone.addEventListener('drop', (e) => {
+    const file = e.dataTransfer.files[0];
+    handleFile(file);
+  });
+})();
+</script>
+
+</body>
+</html>
